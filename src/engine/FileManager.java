@@ -21,6 +21,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -51,6 +52,8 @@ public final class FileManager {
 	private static final String DIAMONDS_FILE = "diamonds";
 	/** Name of the file holding the name of the last player. */
 	private static final String LAST_PLAYER_FILE = "last-player";
+	/** Name of the file holding the names of players who did the tutorial. */
+	private static final String TUTORIAL_FILE = "tutorial-done";
 	/** Default shared font, relative to res/ or src/. */
 	public static final String DEFAULT_FONT = "silkscreen/Silkscreen-Regular.ttf";
 	/** Folder checked for fonts that are not on the classpath. */
@@ -564,7 +567,7 @@ public final class FileManager {
 	 *             In case of reading problems.
 	 */
 	private void readScores(final BufferedReader reader,
-							final List<Score> highScores) throws IOException {
+			final List<Score> highScores) throws IOException {
 		String name = reader.readLine();
 		String score = reader.readLine();
 
@@ -654,6 +657,94 @@ public final class FileManager {
 			moveReplacing(tempFile, file);
 		} catch (IOException e) {
 			logger.warning("Couldn't save last player: " + e.getMessage());
+		} finally {
+			try {
+				if (bufferedWriter != null)
+					bufferedWriter.close();
+			} catch (IOException e) {
+				// Nothing else to do if closing fails.
+			}
+		}
+	}
+
+	/**
+	 * Loads the names of the players who already did the tutorial.
+	 *
+	 * @return Set of player names, empty if there is no saved progress.
+	 */
+	private Set<String> loadTutorialPlayers() {
+		Set<String> players = new LinkedHashSet<String>();
+		BufferedReader bufferedReader = null;
+		try {
+			File file = getSaveFile(TUTORIAL_FILE);
+			if (!file.exists())
+				return players;
+			bufferedReader = new BufferedReader(new InputStreamReader(
+					new FileInputStream(file), Charset.forName("UTF-8")));
+			String line = bufferedReader.readLine();
+			while (line != null) {
+				String name = PlayerSession.normalize(line);
+				if (PlayerSession.isValidName(name))
+					players.add(name);
+				line = bufferedReader.readLine();
+			}
+		} catch (IOException e) {
+			logger.warning("Couldn't load tutorial progress: " + e.getMessage());
+		} finally {
+			try {
+				if (bufferedReader != null)
+					bufferedReader.close();
+			} catch (IOException e) {
+				// Nothing else to do if closing fails.
+			}
+		}
+		return players;
+	}
+
+	/**
+	 * Checks if a player already did the tutorial.
+	 *
+	 * @param playerName
+	 *            Player name, three letters.
+	 * @return True if the tutorial was done by that player.
+	 */
+	public boolean hasCompletedTutorial(final String playerName) {
+		return loadTutorialPlayers().contains(
+				PlayerSession.normalize(playerName));
+	}
+
+	/**
+	 * Remembers that a player did the tutorial. Never throws: a failed save
+	 * is logged, and the tutorial is shown again next time.
+	 *
+	 * @param playerName
+	 *            Player name, three letters.
+	 */
+	public void markTutorialCompleted(final String playerName) {
+		String name = PlayerSession.normalize(playerName);
+		if (!PlayerSession.isValidName(name)) {
+			logger.warning("Not saving tutorial progress for an invalid name.");
+			return;
+		}
+		Set<String> players = loadTutorialPlayers();
+		if (!players.add(name))
+			return;
+
+		BufferedWriter bufferedWriter = null;
+		try {
+			File file = getSaveFile(TUTORIAL_FILE);
+			File tempFile = getSaveFile(TUTORIAL_FILE + ".tmp");
+			bufferedWriter = new BufferedWriter(new OutputStreamWriter(
+					new FileOutputStream(tempFile), Charset.forName("UTF-8")));
+			for (String player : players) {
+				bufferedWriter.write(player);
+				bufferedWriter.newLine();
+			}
+			bufferedWriter.close();
+			bufferedWriter = null;
+			moveReplacing(tempFile, file);
+		} catch (IOException e) {
+			logger.warning("Couldn't save tutorial progress: " + e.getMessage());
 		} finally {
 			try {
 				if (bufferedWriter != null)

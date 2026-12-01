@@ -167,13 +167,17 @@ public final class Core {
 				LOGGER.info("Closing title screen.");
 				break;
 			case 2:
-				// Practice first; ESC returns to the menu without starting a run.
-				if (startLevel == 1) {
+				// Practice first, only until this player has done it once.
+				// ESC returns to the menu without starting a run.
+				if (startLevel == 1 && !getFileManager().hasCompletedTutorial(
+						PlayerSession.getInstance().getNameOrDefault())) {
 					currentScreen = new TutorialScreen(width, height, FPS);
 					returnCode = frame.setScreen(currentScreen);
 					if (returnCode != 2) {
 						break;
 					}
+					getFileManager().markTutorialCompleted(
+							PlayerSession.getInstance().getNameOrDefault());
 				}
 				// Game & score.
 				do {
