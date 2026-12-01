@@ -25,6 +25,35 @@ jobs:
       - name: Check resources referenced by code exist
         run: test -f res/graphics && test -f res/scores
 
+  # The JUnit 5 suite from tests/. It needs JDK 17 or newer: the console
+  # launcher that tests/run-unit-tests.sh downloads is compiled for Java 17
+  # bytecode, so pinning java-version to 17 here is the floor, not a choice.
+  # The script compiles src and the test sources itself, downloads JUnit on its
+  # own and exits non-zero when a test fails, which is what makes this job able
+  # to block a merge.
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Keyed on the script because the JUnit version is a constant in it, so
+      # bumping the version automatically invalidates the cache.
+      - name: Cache the JUnit launcher
+        uses: actions/cache@v4
+        with:
+          path: tests/.junit/lib
+          key: junit-console-${{ hashFiles('tests/run-unit-tests.sh') }}
+
+      - name: Run the unit tests
+        run: |
+          chmod +x tests/run-unit-tests.sh
+          ./tests/run-unit-tests.sh
+
   # Runs the game for a few seconds on a virtual display and fails if it
   # throws. Compiling is not enough: a missing font made the game die on the
   # first frame while the window stayed open, which looked like a white screen
