@@ -118,6 +118,10 @@ public class GameScreen extends Screen {
 	private static final int PAUSE_KEY_DEBOUNCE = 200;
 	/** Minimum time between two pause-menu cursor moves. */
 	private static final int PAUSE_SELECTION_DEBOUNCE = 200;
+    /** Screen shake power (px) when the player is hit. */
+    private static final int HIT_SHAKE_POWER = 12;
+    /** Screen shake time (ms) when the player is hit. */
+    private static final int HIT_SHAKE_DURATION = 450;
 
 	/**
 	 * Options listed in the pause menu, in the order they are drawn.
@@ -975,7 +979,8 @@ public class GameScreen extends Screen {
 		// (y 43-59, Team CS), so the two never collide.
 		drawManager.drawBossHealthBar(this, this.midBoss, 64);
 		// Low-health glitch (covers game + HUD). AUTHORED BY: VFX TEAM (Effection)
-		this.glitch.setEnabled(this.lowHealthActive && !this.levelFinished);
+        this.glitch.setIntensity(glitchIntensity());
+        this.glitch.setEnabled(this.glitch.getIntensity() > 0f && !this.levelFinished);
 		drawManager.drawGlitch(this, this.glitch);
 
 		if (this.paused) {
@@ -1075,6 +1080,13 @@ public class GameScreen extends Screen {
 	/**
 	 * Manages collisions between bullets and ships.
 	 */
+    private float glitchIntensity() {
+        if (this.lives <= 1)
+            return this.lives == 1 ? 1f : 0f;
+        int maxLives = Core.getMaxLives();
+        float intensity = (maxLives - this.lives) / (maxLives - 1f);
+        return Math.max(0f, Math.min(1f, intensity));
+    }
 	private void manageCollisions() {
 		Set<Bullet> recyclable = new HashSet<Bullet>();
 		for (Bullet bullet : this.bullets) {
@@ -1090,6 +1102,8 @@ public class GameScreen extends Screen {
 						GameEvents.emit(GameEvents.Type.PLAYER_HIT, this.lives); // AUTHORED BY: VFX TEAM (Effection)
 						this.logger.info("Hit on player ship, " + this.lives
 								+ " lives remaining.");
+                        GameEvents.emit(GameEvents.Type.PLAYER_HIT, this.lives);
+                        this.screenShake.trigger(HIT_SHAKE_POWER, HIT_SHAKE_DURATION); // shake on hit
 					}
 				}
 			} else {
