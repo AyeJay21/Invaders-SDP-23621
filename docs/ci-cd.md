@@ -238,8 +238,9 @@ Triggered on `push` to `main`:
 mkdir -p bin && javac -Xlint:all -d bin $(find src -name '*.java')
 cp -R res/. bin/
 jar --create --file Invaders.jar --main-class engine.Core -C bin .
-# then: start the jar, read its log — same reasoning as the smoke job, but
-#       against the artifact instead of the source build
+# then: start the jar under xvfb, press Enter with xdotool, read its log —
+#       same reasoning as the smoke job, but against the artifact instead of
+#       the source build
 gh release delete latest --yes --cleanup-tag || true
 gh release create latest Invaders.jar --prerelease ...
 ```
@@ -248,6 +249,12 @@ This is the CD part: it produces one versioned file that a user can download and
 run, and it re-tests *that file*, not the sources. Deleting and recreating the
 `latest` release makes it a rolling "always the newest build" channel rather
 than a growing list of versions.
+
+The jar check is a copy of the smoke job, not a shortcut: it presses Enter on
+the player name screen and requires both screens in the log. That duplication
+is deliberate — the smoke job proves the *sources* start, this one proves the
+*packaged artifact* does, and `jar --main-class` or a missing `res/` resource
+would only break the second.
 
 ---
 
@@ -259,27 +266,34 @@ than a growing list of versions.
 | Workflow | Trigger | What it does | Runs | Result |
 | --- | --- | --- | --- | --- |
 | `ci.yml` | PR to `main`, push to `main` | build, unit tests, smoke test | 46 | 45 pass, 1 fail |
-| `pr-title.yml` | PR opened/edited | enforces Conventional Commits in the title | 40 | all skipped |
-| `release.yml` | push to `main` | build the jar, smoke-test it, publish `latest` | 12 | all skipped |
-| `pr-review-reminder.yml` | cron `17 * * * *` | hourly reminder for PRs waiting > 6 h for review | 208 | all skipped |
+| `pr-title.yml` | PR opened/edited | enforces Conventional Commits in the title | 40 | active since the guard fix |
+| `release.yml` | push to `main` | build the jar, smoke-test it, publish `latest` | 12 | active since the guard fix |
+| `pr-review-reminder.yml` | cron `17 * * * *` | hourly reminder for PRs waiting > 6 h for review | 208 | dry run until enabled |
 
 The single CI failure is a real, explainable one: run `44005288200` on the
 branch `hanyang-space/player-profile` ("ask player name at game start") failed
 the smoke job. That is exactly the class of bug the pipeline exists for — code
 that compiles but breaks the first frame.
 
-**We must present the three dead workflows as a known defect, not as working
-features.** All three contain the same job-level guard:
+**A known defect worth a slide: all three non-CI workflows were dead for 260
+runs.** Each carried the same job-level guard:
 
 ```yaml
 if: github.repository == 'eoieiie/Invaders-SDP-23621'
 ```
 
-That repository was the upstream course repo. It no longer exists (the upstream
-is now `oh-gnues/Invaders-SDP-23621`), and in our fork the condition is false,
-so every job is skipped. GitHub reports "skipped" in a friendly grey colour,
-which is why nobody noticed for 260 runs. Lesson for the slides: *a green
-pipeline is not a tested pipeline* — skipped checks look harmless.
+That was the upstream course repo. It no longer exists, so the condition was
+false in our fork and every job was skipped. GitHub reports "skipped" in a
+friendly grey colour, which is why nobody noticed. The guard now names
+`AyeJay21/Invaders-SDP-23621`, so the three workflows run for us and stay off
+for anyone else's fork. Lesson for the slides: *a green pipeline is not a
+tested pipeline* — skipped checks look harmless.
+
+`release.yml` had a second defect on top: it timed the jar out after 10 s and
+looked for the title screen, but the game now opens on a player name screen
+that waits for a key. Fixing only the guard would have turned a silent skip
+into a red build on a healthy jar. It now drives the name screen with
+`xdotool`, exactly like the `smoke` job.
 
 `pr-review-reminder.yml` additionally defaults to dry-run unless the repository
 variable `PR_REMINDER_ENABLED` is `"true"`, and `pr-title.yml` enforces:
@@ -325,21 +339,17 @@ to need a dedicated build server is now essentially free per commit.
 
 Listed so the presentation can have an honest "what we would do next" slide:
 
-1. **The three dead guards.** Replace `eoieiie/Invaders-SDP-23621` with the
-   current repository, or delete the workflows. Without this, the PR-title check
-   and the release pipeline never run at all.
-2. **Branch protection.** Turn required status checks on for `main` so a red
+1. **Branch protection.** Turn required status checks on for `main` so a red
    pipeline physically prevents the merge button from working.
-3. **Test report in the PR.** The launcher can write JUnit XML
+2. **Test report in the PR.** The launcher can write JUnit XML
    (`--reports-dir`); a reporting action would then show failing test names
    directly in the PR instead of buried in the log.
-4. **Split the download out of the test script** and add a proper dependency
+3. **Split the download out of the test script** and add a proper dependency
    step, once the project grows a build tool. Today `tests/run-unit-tests.sh`
    is deliberately self-contained so it works on a laptop with nothing but a
    JDK.
-5. **Merge queue**, if merges ever start colliding: GitHub re-runs the pipeline
+4. **Merge queue**, if merges ever start colliding: GitHub re-runs the pipeline
    on the combined result before merging.
-
 ---
 
 ## 10. Live demo script (3 minutes)
@@ -352,9 +362,13 @@ Listed so the presentation can have an honest "what we would do next" slide:
 4. Note that `build` and `smoke` stayed green in parallel — three jobs, three
    independent verdicts.
 5. Revert, push, green again.
-6. Open the `release.yml` file, point at the `if: github.repository == ...`
-   line, and explain why that job has never run. This honest slide usually
-   scores better than a fake green pipeline.
+6. Merge, then open **Releases** → `latest` → download `Invaders.jar` and run
+   it. That is the CD half: the same pipeline that tested the code published
+   the artifact.
+7. Optional honesty slide: open the Actions list and point at the 260 runs that
+   say "skipped" — the three workflows were dead because their guard named a
+   repository that no longer exists. Explain how you found it and how you fixed
+   it. A real bug you caught scores better than a fake green pipeline.
 
 ---
 
@@ -380,8 +394,8 @@ Listed so the presentation can have an honest "what we would do next" slide:
 | File | Role |
 | --- | --- |
 | `.github/workflows/ci.yml` | CI: `build`, `unit-tests`, `smoke` |
-| `.github/workflows/release.yml` | CD: jar + release (currently skipped) |
-| `.github/workflows/pr-title.yml` | Conventional Commits check (currently skipped) |
-| `.github/workflows/pr-review-reminder.yml` | hourly review reminder (currently skipped) |
+| `.github/workflows/release.yml` | CD: jar + release |
+| `.github/workflows/pr-title.yml` | Conventional Commits check |
+| `.github/workflows/pr-review-reminder.yml` | hourly review reminder (dry run by default) |
 | `tests/run-unit-tests.sh` | downloads JUnit, compiles, runs the suite |
 | `tests/README.md` | what the four test classes cover, mapping to the lecture |
