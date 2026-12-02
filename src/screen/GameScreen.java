@@ -170,6 +170,8 @@ public class GameScreen extends Screen {
 	private EnemyShipFormation enemyShipFormation;
 	/** Player's ship. */
 	private Ship ship;
+	/** Second player's ship in co-op mode, null in a solo run. */
+	private Ship ship2;
 	/** Warp In effect, null if not bought. AUTHORED BY: VFX TEAM (Effection) */
 	private engine.WarpIn warpIn;
 	/** Bonus enemy ship that appears sometimes. */
@@ -358,9 +360,16 @@ public class GameScreen extends Screen {
 		super.initialize();
 		SoundManager.getInstance().playBgm(Sound.BGM_GAME);
 
-		// Initialize the player in both boss and normal stages.
-		this.ship = new Ship(this.width / 2, this.height - 30,
-				Core.getSelectedShipType());
+		// Initialize the player in both boss and normal stages. In co-op
+		// two ships share the screen: player 1 on the left, player 2 on
+		// the right.
+		final boolean coop = Core.isCoopMode();
+		this.ship = new Ship(coop ? this.width / 3 : this.width / 2,
+				this.height - 30, Core.getSelectedShipType());
+		this.ship2 = coop ? new Ship(this.width * 2 / 3, this.height - 30,
+				Core.getSelectedShipType()) : null;
+		if (this.ship2 != null)
+			this.ship2.setSkinColor(Color.CYAN);
 
 		// Distinct mid-boss and final boss encounters.
 		if (this.level == 5 || this.level == 10) {
@@ -511,10 +520,14 @@ public class GameScreen extends Screen {
 		if (this.inputDelay.checkFinished() && !this.levelFinished) {
 
 			if (!this.ship.isDestroyed()) {
+				// In co-op, arrows and Space are player 1; A, D and W are
+				// player 2 (see updateShip2Input).
 				boolean moveRight = inputManager.isKeyDown(KeyEvent.VK_RIGHT)
-						|| inputManager.isKeyDown(KeyEvent.VK_D);
+						|| (this.ship2 == null
+								&& inputManager.isKeyDown(KeyEvent.VK_D));
 				boolean moveLeft = inputManager.isKeyDown(KeyEvent.VK_LEFT)
-						|| inputManager.isKeyDown(KeyEvent.VK_A);
+						|| (this.ship2 == null
+								&& inputManager.isKeyDown(KeyEvent.VK_A));
 
 				boolean isRightBorder = this.ship.getPositionX()
 						+ this.ship.getWidth() + this.ship.getSpeed() > this.width - 1;
@@ -536,6 +549,7 @@ public class GameScreen extends Screen {
 				}
 				useItemSlots(); // Item System (Team CS)
 			}
+			updateShip2Input();
 
 			if (this.enemyShipSpecial != null) {
 				if (!this.enemyShipSpecial.isDestroyed())
@@ -557,6 +571,8 @@ public class GameScreen extends Screen {
 			}
 
 			this.ship.update();
+			if (this.ship2 != null)
+				this.ship2.update();
 			if (this.midBoss != null) {
 				if (!this.items.enemiesFrozen()) {
 					this.midBoss.update();
@@ -640,6 +656,32 @@ public class GameScreen extends Screen {
 				&& this.achievementPopupQueue.isEmpty())
 			this.isRunning = false;
 
+	}
+
+	/**
+	 * Moves and fires player 2's ship in co-op mode: A and D move, W
+	 * fires. Does nothing in a solo run. Its bullets join the same set as
+	 * player 1's, so the existing collision code handles them.
+	 */
+	private void updateShip2Input() {
+		if (this.ship2 == null || this.ship2.isDestroyed())
+			return;
+		boolean moveRight = inputManager.isKeyDown(KeyEvent.VK_D);
+		boolean moveLeft = inputManager.isKeyDown(KeyEvent.VK_A);
+		boolean isRightBorder = this.ship2.getPositionX()
+				+ this.ship2.getWidth() + this.ship2.getSpeed() > this.width - 1;
+		boolean isLeftBorder = this.ship2.getPositionX()
+				- this.ship2.getSpeed() < 1;
+
+		if (moveRight && !isRightBorder)
+			this.ship2.moveRight();
+		if (moveLeft && !isLeftBorder)
+			this.ship2.moveLeft();
+		if (inputManager.isKeyDown(KeyEvent.VK_W)) {
+			int bulletsBefore = this.bullets.size();
+			if (this.ship2.shoot(this.bullets))
+				this.bulletsShot += this.bullets.size() - bulletsBefore;
+		}
 	}
 
 	/**
@@ -907,6 +949,9 @@ public class GameScreen extends Screen {
 			if (!warping)
 				drawManager.drawEntity(this.ship, this.ship.getPositionX(),
 						this.ship.getPositionY());
+			if (!warping && this.ship2 != null)
+				drawManager.drawEntity(this.ship2, this.ship2.getPositionX(),
+						this.ship2.getPositionY());
 			drawManager.drawWarpIn(this.warpIn, this.ship,
 					this.skin.colorAt(System.currentTimeMillis()),
 					SEPARATION_LINE_HEIGHT);
