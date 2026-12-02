@@ -34,6 +34,7 @@ import engine.PointsEffect;
 import engine.soundEngine.PlayerSounds;
 import engine.soundEngine.ItemSounds;
 import engine.soundEngine.MenuSounds;
+import engine.InputManager;
 import entity.Bullet;
 import entity.BulletPool;
 import entity.Coin;
@@ -49,6 +50,7 @@ import entity.Ship;
 import item.ItemSystem;
 import item.ItemAPI.EventType;
 import item.ItemAPI.ItemEvent;
+
 
 /**
  * Implements the game screen, where the action happens.
@@ -510,32 +512,30 @@ public class GameScreen extends Screen {
 
 		if (this.inputDelay.checkFinished() && !this.levelFinished) {
 
-			if (!this.ship.isDestroyed()) {
-				boolean moveRight = inputManager.isKeyDown(KeyEvent.VK_RIGHT)
-						|| inputManager.isKeyDown(KeyEvent.VK_D);
-				boolean moveLeft = inputManager.isKeyDown(KeyEvent.VK_LEFT)
-						|| inputManager.isKeyDown(KeyEvent.VK_A);
+            if (!this.ship.isDestroyed()) {
+                boolean moveRight = inputManager.isActionDown(InputManager.Action.MOVE_RIGHT);
+                boolean moveLeft = inputManager.isActionDown(InputManager.Action.MOVE_LEFT);
 
-				boolean isRightBorder = this.ship.getPositionX()
-						+ this.ship.getWidth() + this.ship.getSpeed() > this.width - 1;
-				boolean isLeftBorder = this.ship.getPositionX()
-						- this.ship.getSpeed() < 1;
+                boolean isRightBorder = this.ship.getPositionX()
+                        + this.ship.getWidth() + this.ship.getSpeed() > this.width - 1;
+                boolean isLeftBorder = this.ship.getPositionX()
+                        - this.ship.getSpeed() < 1;
 
-				if (moveRight && !isRightBorder) {
-					this.ship.moveRight();
-				}
-				if (moveLeft && !isLeftBorder) {
-					this.ship.moveLeft();
-				}
-				if (inputManager.isKeyDown(KeyEvent.VK_SPACE)) {
-					// Count bullets, not trigger pulls: Two Way fires two at
-					// once, and accuracy is kills per bullet.
-					int bulletsBefore = this.bullets.size();
-					if (this.ship.shoot(this.bullets))
-						this.bulletsShot += this.bullets.size() - bulletsBefore;
-				}
-				useItemSlots(); // Item System (Team CS)
-			}
+                if (moveRight && !isRightBorder) {
+                    this.ship.moveRight();
+                }
+                if (moveLeft && !isLeftBorder) {
+                    this.ship.moveLeft();
+                }
+                if (inputManager.isActionDown(InputManager.Action.SHOOT)) {
+                    // Count bullets, not trigger pulls: Two Way fires two at
+                    // once, and accuracy is kills per bullet.
+                    int bulletsBefore = this.bullets.size();
+                    if (this.ship.shoot(this.bullets))
+                        this.bulletsShot += this.bullets.size() - bulletsBefore;
+                }
+                useItemSlots(); // Item System (Team CS)
+            }
 
 			if (this.enemyShipSpecial != null) {
 				if (!this.enemyShipSpecial.isDestroyed())

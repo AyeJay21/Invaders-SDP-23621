@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.logging.Logger;
+import java.util.EnumMap;
 
 import engine.DrawManager.SpriteType;
 
@@ -57,7 +58,8 @@ public final class FileManager {
 	private static final String SOURCE_FONT_DIR = "src";
 	/** Original game font in res/, used if the default font is missing. */
 	private static final String FALLBACK_FONT = "font.ttf";
-
+    /** Name of the file holding custom key bindings. */
+    private static final String KEY_BINDINGS_FILE = "key-bindings";
 	/**
 	 * private constructor.
 	 */
@@ -674,6 +676,79 @@ public final class FileManager {
 	 * @throws IOException
 	 *             In case the application directory cannot be decoded.
 	 */
+    /**
+     * Loads saved key bindings from disk. Returns an empty map if no custom
+     * bindings have been saved yet or if the file cannot be read.
+     *
+     * @return Map of actions to saved KeyEvent codes.
+     */
+    public Map<InputManager.Action, Integer> loadKeyBindings() {
+        Map<InputManager.Action, Integer> loaded =
+                new EnumMap<InputManager.Action, Integer>(InputManager.Action.class);
+        InputStream inputStream = null;
+        try {
+            File file = getSaveFile(KEY_BINDINGS_FILE);
+            if (!file.exists())
+                return loaded;
+            inputStream = new FileInputStream(file);
+            Properties properties = new Properties();
+            properties.load(inputStream);
+
+            for (InputManager.Action action : InputManager.Action.values()) {
+                String raw = properties.getProperty(action.getConfigKey());
+                if (raw != null) {
+                    int code = Integer.parseInt(raw.trim());
+                    if (InputManager.isValidBindableKey(code))
+                        loaded.put(action, code);
+                }
+            }
+            logger.info("Loading custom key bindings.");
+        } catch (Exception e) {
+            logger.warning("Couldn't load key bindings, using defaults: " + e.getMessage());
+        } finally {
+            try {
+                if (inputStream != null)
+                    inputStream.close();
+            } catch (IOException e) {
+                // Nothing else to do if closing fails.
+            }
+        }
+        return loaded;
+    }
+
+    /**
+     * Saves custom key bindings to disk atomically.
+     *
+     * @param bindings Map of actions to KeyEvent codes.
+     */
+    public void saveKeyBindings(final Map<InputManager.Action, Integer> bindings) {
+        OutputStream outputStream = null;
+        try {
+            File file = getSaveFile(KEY_BINDINGS_FILE);
+            File tempFile = getSaveFile(KEY_BINDINGS_FILE + ".tmp");
+            Properties properties = new Properties();
+            for (InputManager.Action action : InputManager.Action.values()) {
+                Integer code = bindings.get(action);
+                if (code != null)
+                    properties.setProperty(action.getConfigKey(), Integer.toString(code));
+            }
+            outputStream = new FileOutputStream(tempFile);
+            properties.store(outputStream, "Space Invaders key bindings");
+            outputStream.close();
+            outputStream = null;
+            moveReplacing(tempFile, file);
+            logger.info("Saving custom key bindings.");
+        } catch (IOException e) {
+            logger.warning("Couldn't save key bindings: " + e.getMessage());
+        } finally {
+            try {
+                if (outputStream != null)
+                    outputStream.close();
+            } catch (IOException e) {
+                // Nothing else to do if closing fails.
+            }
+        }
+    }
 	private File getSaveFile(final String fileName) throws IOException {
 		String jarPath = FileManager.class.getProtectionDomain()
 				.getCodeSource().getLocation().getPath();
