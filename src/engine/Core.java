@@ -172,6 +172,7 @@ public final class Core {
 			case 9:
 				// 2 is a solo run, 9 is co-op on one device (same run for now).
 				coopMode = (returnCode == 9);
+                            gameState = new GameState(startLevel, 0, getMaxLives(), 0, 0, 0, 0, 0, coopMode ? getMaxLives() : 0);
 				// Practice first (solo only); ESC returns to the menu without
 				// starting a run.
 				if (startLevel == 1 && !coopMode) {
@@ -186,7 +187,7 @@ public final class Core {
 					// One extra live every few levels, up to the mode's limit.
 					boolean bonusLife = gameState.getLevel()
 							% EXTRA_LIFE_FRECUENCY == 0
-							&& gameState.getLivesRemaining() < getMaxLives();
+							&& (gameState.getLivesRemaining() < getMaxLives() || (coopMode && gameState.getLivesRemaining2() < getMaxLives()));
 					
 					currentScreen = new GameScreen(gameState,
 							getGameSettings(gameState.getLevel()),
@@ -205,12 +206,14 @@ public final class Core {
 							gameState.getShipsDestroyed(),
 							gameState.getPendingDiamonds(),
 							gameState.getLevelsCompletedRun(),
-                            gameState.getCoinsCollected());
+                                                    gameState.getCoinsCollected(),
+                                                    gameState.getLivesRemaining2());
 
 					gameState = offerCashOut(gameState, width, height);
 
-				} while (gameState.getLivesRemaining() > 0
-						&& gameState.getLevel() <= NUM_LEVELS);
+				} while ((gameState.getLivesRemaining() > 0
+				        || (coopMode && gameState.getLivesRemaining2() > 0))
+				        && gameState.getLevel() <= NUM_LEVELS);
 
 				gameState = settlePendingDiamonds(gameState);
 
@@ -306,8 +309,9 @@ public final class Core {
 	 */
 	private static GameState offerCashOut(final GameState gameState,
 			final int width, final int height) {
-		boolean canContinue = gameState.getLivesRemaining() > 0
-				&& gameState.getLevel() <= NUM_LEVELS;
+            boolean canContinue = (gameState.getLivesRemaining() > 0
+                            || (coopMode && gameState.getLivesRemaining2() > 0))
+                            && gameState.getLevel() <= NUM_LEVELS;
 		if (!canContinue || gameState.getPendingDiamonds() <= 0)
 			return gameState;
 
@@ -325,7 +329,8 @@ public final class Core {
 		return new GameState(NUM_LEVELS + 1, gameState.getScore(),
 				gameState.getLivesRemaining(), gameState.getBulletsShot(),
 				gameState.getShipsDestroyed(), 0,
-				gameState.getLevelsCompletedRun(), gameState.getCoinsCollected());
+				gameState.getLevelsCompletedRun(), gameState.getCoinsCollected(),
+                            gameState.getLivesRemaining2());
 	}
 
 	/**
@@ -341,7 +346,8 @@ public final class Core {
 		int pending = gameState.getPendingDiamonds();
 		if (pending <= 0)
 			return gameState;
-		if (gameState.getLivesRemaining() > 0) {
+            if (gameState.getLivesRemaining() > 0
+                            || (coopMode && gameState.getLivesRemaining2() > 0)) {
 			DiamondManager.getInstance().addDiamonds(pending);
 			LOGGER.info("Run completed, banked " + pending + " diamonds.");
 		} else {
@@ -350,7 +356,8 @@ public final class Core {
 		return new GameState(gameState.getLevel(), gameState.getScore(),
 				gameState.getLivesRemaining(), gameState.getBulletsShot(),
 				gameState.getShipsDestroyed(), 0,
-				gameState.getLevelsCompletedRun(), gameState.getCoinsCollected());
+				gameState.getLevelsCompletedRun(), gameState.getCoinsCollected(),
+                            gameState.getLivesRemaining2());
 	}
 
 	/**

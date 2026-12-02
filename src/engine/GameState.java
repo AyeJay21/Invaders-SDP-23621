@@ -14,6 +14,8 @@ public class GameState {
 	private int score;
 	/** Lives currently remaining. */
 	private int livesRemaining;
+	/** Player 2 lives currently remaining in co-op mode. */
+	private int livesRemaining2;
 	/** Bullets shot until now. */
 	private int bulletsShot;
 	/** Ships destroyed until now. */
@@ -87,19 +89,32 @@ public class GameState {
      * @param coinsCollected Coins collected until now.
 	 * @param levelsCompletedRun Levels cleared alive during this run.
 	 */
-	public GameState(final int level, final int score,
-			final int livesRemaining, final int bulletsShot,
-			final int shipsDestroyed, final int pendingDiamonds,
-			final int levelsCompletedRun, final int coinsCollected) {
-		this.level = level;
-		this.score = score;
-		this.livesRemaining = livesRemaining;
-		this.bulletsShot = bulletsShot;
-		this.shipsDestroyed = shipsDestroyed;
-		this.pendingDiamonds = Math.max(0, pendingDiamonds);
-		this.levelsCompletedRun = Math.max(0, levelsCompletedRun);
+    public GameState(final int level, final int score,
+                    final int livesRemaining, final int bulletsShot,
+                    final int shipsDestroyed, final int pendingDiamonds,
+                    final int levelsCompletedRun, final int coinsCollected) {
+        this(level, score, livesRemaining, bulletsShot, shipsDestroyed,
+                pendingDiamonds, levelsCompletedRun, coinsCollected, 0);
+    }
+
+    /**
+     * Constructor that also stores player 2 lives in co-op mode.
+     */
+    public GameState(final int level, final int score,
+                    final int livesRemaining, final int bulletsShot,
+                    final int shipsDestroyed, final int pendingDiamonds,
+                    final int levelsCompletedRun, final int coinsCollected,
+                    final int livesRemaining2) {
+        this.level = level;
+        this.score = score;
+        this.livesRemaining = livesRemaining;
+        this.livesRemaining2 = Math.max(0, livesRemaining2);
+        this.bulletsShot = bulletsShot;
+        this.shipsDestroyed = shipsDestroyed;
+        this.pendingDiamonds = Math.max(0, pendingDiamonds);
+        this.levelsCompletedRun = Math.max(0, levelsCompletedRun);
         this.coinsCollected = coinsCollected;
-	}
+    }
 
 	/**
 	 * @return the level
@@ -118,6 +133,13 @@ public class GameState {
 	/**
 	 * @return the livesRemaining
 	 */
+    /**
+     * @return the livesRemaining2
+     */
+    public final int getLivesRemaining2() {
+        return livesRemaining2;
+    }
+
 	public final int getLivesRemaining() {
 		return livesRemaining;
 	}
