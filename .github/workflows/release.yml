@@ -23,7 +23,7 @@ concurrency:
 jobs:
   jar:
     # Only in our fork. Upstream would otherwise publish its own releases.
-    if: github.repository == 'eoieiie/Invaders-SDP-23621'
+    if: github.repository == 'AyeJay21/Invaders-SDP-23621'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,16 +41,55 @@ jobs:
           jar --create --file Invaders.jar --main-class engine.Core -C bin .
 
       # Same check as the smoke job, but on the jar itself, so a broken
-      # package never gets published.
+      # package never gets published. The game opens on the player name
+      # screen, which waits for a key, so the jar is driven with xdotool
+      # instead of just being timed out.
+      - name: Install virtual display and key simulator
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb xdotool
+
       - name: Check the jar starts
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q xvfb
-          xvfb-run -a timeout 10 java -jar Invaders.jar > game.log 2>&1 || true
+          xvfb-run -a bash -c '
+            timeout 30 java -jar Invaders.jar > game.log 2>&1 &
+            GAME=$!
+            for i in $(seq 1 40); do
+              grep -q "player name screen" game.log && break
+              sleep 0.5
+            done
+            # The name screen ignores keys during its first second.
+            sleep 2
+            # The game reads the keyboard 60 times a second, so the key is
+            # held for a moment: a quick tap can fall between two readings.
+            for attempt in 1 2 3 4; do
+              xdotool keydown Return
+              sleep 0.3
+              xdotool keyup Return
+              for i in 1 2 3 4 5 6; do
+                grep -q "title screen" game.log && break 2
+                sleep 0.5
+              done
+            done
+            sleep 3
+            kill $GAME 2>/dev/null
+            wait $GAME 2>/dev/null
+          ' || true
+
+      - name: Check the log
+        run: |
           cat game.log
-          if grep -q "Exception" game.log || ! grep -q "title screen" game.log; then
-            echo "::error::The jar did not reach the title screen cleanly."
+          if grep -q "Exception" game.log; then
+            echo "::error::The jar threw an exception while starting. See the log above."
             exit 1
           fi
+          if ! grep -q "player name screen" game.log; then
+            echo "::error::The jar never reached the player name screen."
+            exit 1
+          fi
+          if ! grep -q "title screen" game.log; then
+            echo "::error::The name screen was never confirmed, so the jar never reached the title screen."
+            exit 1
+          fi
+          echo "The jar reached the player name screen, then the title screen, with no exceptions."
 
       - name: Publish as the latest release
         env:

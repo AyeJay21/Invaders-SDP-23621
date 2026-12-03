@@ -31,8 +31,9 @@ import engine.PurchaseManager;
 import engine.MeteorManager;
 import engine.ScreenShake;
 import engine.PointsEffect;
-import engine.PlayerSounds;
+import engine.soundEngine.PlayerSounds;
 import engine.soundEngine.ItemSounds;
+import engine.soundEngine.MenuSounds;
 import entity.Bullet;
 import entity.BulletPool;
 import entity.Coin;
@@ -104,6 +105,10 @@ public class GameScreen extends Screen {
 	private static final int SEPARATION_LINE_HEIGHT = 40;
 	/** Lives at or below this value start the glitch. */
 	private static final int LOW_HEALTH_LIVES = 1;
+	/** Screen shake power (px) when the player is hit. */
+	private static final int HIT_SHAKE_POWER = 12;
+	/** Screen shake time (ms) when the player is hit. */
+	private static final int HIT_SHAKE_DURATION = 450;
 	/** Low-life effect duration (ms). */
 	private static final int LOW_HEALTH_EFFECT_DURATION = 5000;
 	/** Coins awarded when a regular enemy's drop chance succeeds. */
@@ -118,10 +123,6 @@ public class GameScreen extends Screen {
 	private static final int PAUSE_KEY_DEBOUNCE = 200;
 	/** Minimum time between two pause-menu cursor moves. */
 	private static final int PAUSE_SELECTION_DEBOUNCE = 200;
-    /** Screen shake power (px) when the player is hit. */
-    private static final int HIT_SHAKE_POWER = 12;
-    /** Screen shake time (ms) when the player is hit. */
-    private static final int HIT_SHAKE_DURATION = 450;
 
 	/**
 	 * Options listed in the pause menu, in the order they are drawn.
@@ -820,6 +821,7 @@ public class GameScreen extends Screen {
 	 * Carries out whichever pause menu option the cursor was on.
 	 */
 	private void confirmPauseSelection() {
+		MenuSounds.playSelect();
 		switch (this.pauseSelection) {
 			case RESUME:
 				resumeGameplay();
@@ -979,8 +981,8 @@ public class GameScreen extends Screen {
 		// (y 43-59, Team CS), so the two never collide.
 		drawManager.drawBossHealthBar(this, this.midBoss, 64);
 		// Low-health glitch (covers game + HUD). AUTHORED BY: VFX TEAM (Effection)
-        this.glitch.setIntensity(glitchIntensity());
-        this.glitch.setEnabled(this.glitch.getIntensity() > 0f && !this.levelFinished);
+		this.glitch.setIntensity(glitchIntensity());
+		this.glitch.setEnabled(this.glitch.getIntensity() > 0f && !this.levelFinished);
 		drawManager.drawGlitch(this, this.glitch);
 
 		if (this.paused) {
@@ -1080,6 +1082,13 @@ public class GameScreen extends Screen {
 	/**
 	 * Manages collisions between bullets and ships.
 	 */
+    /**
+     * Glitch strength from the lives left: 0 with full lives, 1 on the last
+     * life. Example with 3 max lives: 3 -> 0, 2 -> 0.5, 1 -> 1.
+     * AUTHORED BY: VFX TEAM (Effection)
+     *
+     * @return Glitch intensity, from 0 to 1.
+     */
     private float glitchIntensity() {
         if (this.lives <= 1)
             return this.lives == 1 ? 1f : 0f;
@@ -1087,103 +1096,113 @@ public class GameScreen extends Screen {
         float intensity = (maxLives - this.lives) / (maxLives - 1f);
         return Math.max(0f, Math.min(1f, intensity));
     }
-	private void manageCollisions() {
-		Set<Bullet> recyclable = new HashSet<Bullet>();
-		for (Bullet bullet : this.bullets) {
-			if (bullet.getSpeed() > 0) {
-				if (checkCollision(bullet, this.ship) && !this.levelFinished) {
-					recyclable.add(bullet);
-					if (!this.ship.isDestroyed()
-							&& !this.items.tryBlockHit()) { // Shield item (Team CS)
-						this.ship.destroy();
-						this.lives--;
+
+    /**
+     * Manages collisions between bullets and ships.
+     */
+    private void manageCollisions() {
+        Set<Bullet> recyclable = new HashSet<Bullet>();
+        for (Bullet bullet : this.bullets) {
+            if (bullet.getSpeed() > 0) {
+                if (checkCollision(bullet, this.ship) && !this.levelFinished) {
+                    recyclable.add(bullet);
+                    if (!this.ship.isDestroyed()
+                            && !this.items.tryBlockHit()) { // Shield item (Team CS)
+                        this.ship.destroy();
+                        this.lives--;
                         PlayerSounds.playHit(this.lives); // <-- Ajout du son
-						this.tookDamage = true; // Survivor tiers (Mantis)
-						GameEvents.emit(GameEvents.Type.PLAYER_HIT, this.lives); // AUTHORED BY: VFX TEAM (Effection)
-						this.logger.info("Hit on player ship, " + this.lives
-								+ " lives remaining.");
-                        GameEvents.emit(GameEvents.Type.PLAYER_HIT, this.lives);
+                        this.tookDamage = true; // Survivor tiers (Mantis)
+                        GameEvents.emit(GameEvents.Type.PLAYER_HIT, this.lives); // AUTHORED BY: VFX TEAM (Effection)
                         this.screenShake.trigger(HIT_SHAKE_POWER, HIT_SHAKE_DURATION); // shake on hit
-					}
-				}
-			} else {
-				if (this.level == 5 || this.level == 10) {
-					if (this.midBoss != null
-							&& !this.midBoss.isDestroyed()
-							&& checkCollision(bullet, (Entity) this.midBoss)) {
-						this.score += this.midBoss.manageCollisionsBoss(bullet);
-						if (this.midBoss.isDestroyed()) {
-							this.shipsDestroyed++;
-							this.screenShake.trigger();
-							showUnlockedAchievement(Core.getAchievementManager()
-									.recordBossDefeated());
-							showUnlockedAchievement(Core.getAchievementManager()
-									.recordEnemyDefeated());
-						}
-						recyclable.add(bullet);
-					}
-				} else {
-					for (EnemyShip enemyShip : this.enemyShipFormation) {
-						if (!enemyShip.isDestroyed()
-								&& checkCollision(bullet, enemyShip)) {
-							recyclable.add(bullet);
-							// Surviving hits consume the bullet without awarding kill rewards.
-							if (!enemyShip.takeDamage(1)) {
-								SoundManager.getInstance().playSfx(Sound.ENEMY_HIT);
-								continue;
-							}
-							this.score += this.items.scoreFor(enemyShip.getPointValue());
-							this.shipsDestroyed++;
-							spawnSparkles(enemyShip);
-							this.enemyShipFormation.destroy(enemyShip);
-							if (this.lightningOn) // Lightning Chain. AUTHORED BY: VFX TEAM (Effection)
-								this.lightningChain.onKill(
-										enemyShip.getPositionX() + enemyShip.getWidth() / 2,
-										enemyShip.getPositionY() + enemyShip.getHeight() / 2,
-										aliveEnemyCenters());
-							this.screenShake.trigger();
-							this.pointsEffect.spawn(
-									enemyShip.getPositionX() + enemyShip.getWidth() / 2,
-									enemyShip.getPositionY() + enemyShip.getHeight() / 2,
-									enemyShip.getPointValue());
-							queueScoreBoostPopup(enemyShip, false); // Item System (Team CS)
-							maybeDropCoin(enemyShip);
-							this.items.onEnemyDefeated(enemyShip, false);
-							showUnlockedAchievement(Core.getAchievementManager()
-									.recordEnemyDefeated());
-							recyclable.add(bullet);
-						}
-					}
-				}
-				if (this.enemyShipSpecial != null
-						&& !this.enemyShipSpecial.isDestroyed()
-						&& checkCollision(bullet, this.enemyShipSpecial)) {
-					this.score += this.items.scoreFor(this.enemyShipSpecial.getPointValue()); // score boost (Team CS)
-					this.shipsDestroyed++;
-					spawnSparkles(this.enemyShipSpecial); // AUTHORED BY: VFX TEAM (Effection)
-					this.enemyShipSpecial.destroy();
-					this.screenShake.trigger();
-					// Bonus points popup. AUTHORED BY: VFX TEAM (Effection)
-					this.pointsEffect.spawnBonus(
-							this.enemyShipSpecial.getPositionX() + this.enemyShipSpecial.getWidth() / 2,
-							this.enemyShipSpecial.getPositionY() + this.enemyShipSpecial.getHeight() / 2,
-							this.enemyShipSpecial.getPointValue());
-					queueScoreBoostPopup(this.enemyShipSpecial, true); // Item System (Team CS)
-					dropCoin(this.enemyShipSpecial, BONUS_COIN_VALUE);
-					this.items.onEnemyDefeated(this.enemyShipSpecial, true);
-					showUnlockedAchievement(Core.getAchievementManager()
-							.recordEnemyDefeated());
-					this.enemyShipSpecialExplosionCooldown.reset();
-					recyclable.add(bullet);
-				}
-				// Bonus meteor: only player bullets hit it. VFX TEAM (Effection)
-				if (!recyclable.contains(bullet) && this.meteors.tryHit(bullet))
-					recyclable.add(bullet);
-			}
-		}
-		this.bullets.removeAll(recyclable);
-		BulletPool.recycle(recyclable);
-	}
+                        this.logger.info("Hit on player ship, " + this.lives
+                                + " lives remaining.");
+                    }
+                }
+            } else {
+                if (this.level == 5 || this.level == 10) {
+                    if (this.midBoss != null
+                            && !this.midBoss.isDestroyed()
+                            && checkCollision(bullet, (Entity) this.midBoss)) {
+                        this.score += this.midBoss.manageCollisionsBoss(bullet);
+                        if (this.midBoss.isDestroyed()) {
+                            this.shipsDestroyed++;
+                            this.screenShake.trigger();
+                            SoundManager.getInstance().playSfx(Sound.ENEMY_EXPLOSION);
+                            showUnlockedAchievement(Core.getAchievementManager()
+                                    .recordBossDefeated());
+                            showUnlockedAchievement(Core.getAchievementManager()
+                                    .recordEnemyDefeated());
+                        } else {
+                            // Boss make sounds when taking damage, but not when destroyed (the explosion sound is played above).
+                            SoundManager.getInstance().playSfx(Sound.ENEMY_HIT);
+                        }
+                        recyclable.add(bullet);
+                    }
+                } else {
+                    for (EnemyShip enemyShip : this.enemyShipFormation) {
+                        if (!enemyShip.isDestroyed()
+                                && checkCollision(bullet, enemyShip)) {
+                            recyclable.add(bullet);
+                            // Surviving hits consume the bullet without awarding kill rewards.
+                            if (!enemyShip.takeDamage(1)) {
+                                SoundManager.getInstance().playSfx(Sound.ENEMY_HIT);
+                                continue;
+                            }
+                            this.score += this.items.scoreFor(enemyShip.getPointValue());
+                            this.shipsDestroyed++;
+                            spawnSparkles(enemyShip);
+                            this.enemyShipFormation.destroy(enemyShip);
+                            SoundManager.getInstance().playSfx(Sound.ENEMY_EXPLOSION);
+                            if (this.lightningOn) // Lightning Chain. AUTHORED BY: VFX TEAM (Effection)
+                                this.lightningChain.onKill(
+                                        enemyShip.getPositionX() + enemyShip.getWidth() / 2,
+                                        enemyShip.getPositionY() + enemyShip.getHeight() / 2,
+                                        aliveEnemyCenters());
+                            this.screenShake.trigger();
+                            this.pointsEffect.spawn(
+                                    enemyShip.getPositionX() + enemyShip.getWidth() / 2,
+                                    enemyShip.getPositionY() + enemyShip.getHeight() / 2,
+                                    enemyShip.getPointValue());
+                            queueScoreBoostPopup(enemyShip, false); // Item System (Team CS)
+                            maybeDropCoin(enemyShip);
+                            this.items.onEnemyDefeated(enemyShip, false);
+                            showUnlockedAchievement(Core.getAchievementManager()
+                                    .recordEnemyDefeated());
+                            recyclable.add(bullet);
+                        }
+                    }
+                }
+                if (this.enemyShipSpecial != null
+                        && !this.enemyShipSpecial.isDestroyed()
+                        && checkCollision(bullet, this.enemyShipSpecial)) {
+                    this.score += this.items.scoreFor(this.enemyShipSpecial.getPointValue()); // score boost (Team CS)
+                    this.shipsDestroyed++;
+                    spawnSparkles(this.enemyShipSpecial); // AUTHORED BY: VFX TEAM (Effection)
+                    this.enemyShipSpecial.destroy();
+                    SoundManager.getInstance().playSfx(Sound.SPECIAL_ENEMY_HIT);
+                    this.screenShake.trigger();
+                    // Bonus points popup. AUTHORED BY: VFX TEAM (Effection)
+                    this.pointsEffect.spawnBonus(
+                            this.enemyShipSpecial.getPositionX() + this.enemyShipSpecial.getWidth() / 2,
+                            this.enemyShipSpecial.getPositionY() + this.enemyShipSpecial.getHeight() / 2,
+                            this.enemyShipSpecial.getPointValue());
+                    queueScoreBoostPopup(this.enemyShipSpecial, true); // Item System (Team CS)
+                    dropCoin(this.enemyShipSpecial, BONUS_COIN_VALUE);
+                    this.items.onEnemyDefeated(this.enemyShipSpecial, true);
+                    showUnlockedAchievement(Core.getAchievementManager()
+                            .recordEnemyDefeated());
+                    this.enemyShipSpecialExplosionCooldown.reset();
+                    recyclable.add(bullet);
+                }
+                // Bonus meteor: only player bullets hit it. VFX TEAM (Effection)
+                if (!recyclable.contains(bullet) && this.meteors.tryHit(bullet))
+                    recyclable.add(bullet);
+            }
+        }
+        this.bullets.removeAll(recyclable);
+        BulletPool.recycle(recyclable);
+    }
+
 
 	/**
 	 * @return Centers of all enemies that are still alive.
