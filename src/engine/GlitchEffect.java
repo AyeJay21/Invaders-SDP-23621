@@ -35,8 +35,8 @@ public class GlitchEffect {
     /** Space between scanlines (px). */
     private static final int SCANLINE_GAP = 3;
 
-    /** Scanline color. */
-    private static final Color SCANLINE = new Color(0, 0, 0, 70);
+    /** Scanline opacity at full intensity (0-255). */
+    private static final int SCANLINE_ALPHA = 70;
     /** Red split color. */
     private static final Color RED = new Color(255, 0, 60, 110);
     /** Cyan split color. */
@@ -48,6 +48,8 @@ public class GlitchEffect {
     private final Random random;
     /** True while player health is low. */
     private boolean enabled;
+    /** Strength of the effect: 0 = none, 1 = maximum. */
+    private float intensity = 1f;
     /** Time when next burst starts. */
     private long nextBurstTime;
     /** Time when current burst ends. */
@@ -88,6 +90,21 @@ public class GlitchEffect {
     }
 
     /**
+     * Sets how strong the glitch is. A low value gives rare, weak bursts.
+     * A high value gives frequent, strong bursts.
+     *
+     * @param intensity From 0 (none) to 1 (maximum). Other values are cut.
+     */
+    public void setIntensity(final float intensity) {
+        this.intensity = Math.max(0f, Math.min(1f, intensity));
+    }
+
+    /** @return Current intensity, from 0 to 1. */
+    public float getIntensity() {
+        return this.intensity;
+    }
+
+    /**
      * @param now Current time (ms).
      * @return True if a burst is visible now.
      */
@@ -102,8 +119,13 @@ public class GlitchEffect {
      */
     private void updateBurst(final long now) {
         if (now >= this.nextBurstTime) {
-            this.burstEndTime = now + range(MIN_BURST, MAX_BURST);
-            this.nextBurstTime = this.burstEndTime + range(MIN_GAP, MAX_GAP);
+            // Low intensity: shorter bursts, up to 3 times longer pauses.
+            float burstFactor = 0.5f + 0.5f * this.intensity;
+            float gapFactor = 1f + 2f * (1f - this.intensity);
+            this.burstEndTime = now
+                    + Math.round(range(MIN_BURST, MAX_BURST) * burstFactor);
+            this.nextBurstTime = this.burstEndTime
+                    + Math.round(range(MIN_GAP, MAX_GAP) * gapFactor);
         }
     }
 
@@ -114,7 +136,8 @@ public class GlitchEffect {
      * @param g     Graphics of the back buffer.
      */
     public void draw(final BufferedImage image, final Graphics g) {
-        if (!this.enabled || image == null || g == null) {
+        if (!this.enabled || this.intensity <= 0f
+                || image == null || g == null) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -133,8 +156,9 @@ public class GlitchEffect {
 
     /** Draws dark scanlines over the screen. */
     private void drawScanlines(final Graphics g, final int width,
-            final int height) {
-        g.setColor(SCANLINE);
+                               final int height) {
+        g.setColor(new Color(0, 0, 0,
+                Math.round(SCANLINE_ALPHA * this.intensity)));
         for (int y = 0; y < height; y += SCANLINE_GAP) {
             g.drawLine(0, y, width, y);
         }
@@ -142,12 +166,14 @@ public class GlitchEffect {
 
     /** Moves random horizontal slices left or right. */
     private void shiftSlices(final BufferedImage image, final Graphics g,
-            final int width, final int height) {
-        int count = 1 + this.random.nextInt(MAX_SLICES);
+                             final int width, final int height) {
+        int maxSlices = Math.max(1, Math.round(MAX_SLICES * this.intensity));
+        int maxShift = Math.max(1, Math.round(MAX_SHIFT * this.intensity));
+        int count = 1 + this.random.nextInt(maxSlices);
         for (int i = 0; i < count; i++) {
             int sliceHeight = 2 + this.random.nextInt(MAX_SLICE_HEIGHT);
             int y = this.random.nextInt(Math.max(1, height - sliceHeight));
-            int dx = this.random.nextInt(MAX_SHIFT * 2 + 1) - MAX_SHIFT;
+            int dx = this.random.nextInt(maxShift * 2 + 1) - maxShift;
             if (dx == 0) {
                 continue;
             }
@@ -173,8 +199,9 @@ public class GlitchEffect {
 
     /** Draws small random noise blocks. */
     private void drawNoise(final Graphics g, final int width,
-            final int height) {
-        for (int i = 0; i < NOISE_BLOCKS; i++) {
+                           final int height) {
+        int blocks = Math.round(NOISE_BLOCKS * this.intensity);
+        for (int i = 0; i < blocks; i++) {
             int w = 2 + this.random.nextInt(20);
             int h = 1 + this.random.nextInt(3);
             int x = this.random.nextInt(Math.max(1, width - w));

@@ -21,6 +21,10 @@ public class ScreenShake {
     private final int power;
     /** Shake time in milliseconds. */
     private final int duration;
+    /** Max offset of the shake in progress (set by the last trigger). */
+    private int currentPower;
+    /** Duration of the shake in progress (set by the last trigger). */
+    private int currentDuration;
     /** Random source for the offset. */
     private final Random random;
 
@@ -44,17 +48,43 @@ public class ScreenShake {
      * @param power    Max offset in pixels (min 0).
      * @param duration Shake time in milliseconds (min 1).
      * @param random   Random source.
+     *
      */
+
     public ScreenShake(final int power, final int duration,
                        final Random random) {
         this.power = Math.max(0, power);
         this.duration = Math.max(1, duration);
         this.random = random == null ? new Random() : random;
         this.active = false;
+        this.currentPower = this.power;
+        this.currentDuration = this.duration;
     }
 
-    /** Starts (or restarts) the shake at full power. */
+    /** Starts (or restarts) the shake with the default values. */
     public void trigger() {
+        trigger(this.power, this.duration);
+    }
+
+    /**
+     * Starts the shake with custom values. A weaker shake (ex: enemy kill)
+     * never cuts a stronger one (ex: player hit) that is still running.
+     *
+     * @param power    Max offset in pixels.
+     * @param duration Shake time in milliseconds.
+     */
+    public void trigger(final int power, final int duration) {
+        int newPower = Math.max(0, power);
+        int newDuration = Math.max(1, duration);
+        if (this.active) {
+            long elapsed = System.currentTimeMillis() - this.startTime;
+            float remaining = this.currentPower
+                    * (1f - (float) elapsed / this.currentDuration);
+            if (remaining > newPower)
+                return;
+        }
+        this.currentPower = newPower;
+        this.currentDuration = newDuration;
         this.startTime = System.currentTimeMillis();
         this.active = true;
     }
@@ -67,16 +97,16 @@ public class ScreenShake {
             return;
 
         long elapsed = System.currentTimeMillis() - this.startTime;
-        if (elapsed >= this.duration) {
+        if (elapsed >= this.currentDuration) {
             this.active = false;
             return;
         }
 
-        float strength = 1f - (float) elapsed / this.duration;
+        float strength = 1f - (float) elapsed / this.currentDuration;
         this.offsetX = Math.round((this.random.nextFloat() * 2f - 1f)
-                * this.power * strength);
+                * this.currentPower * strength);
         this.offsetY = Math.round((this.random.nextFloat() * 2f - 1f)
-                * this.power * strength);
+                * this.currentPower * strength);
     }
 
     /** @return Current X offset in pixels. */

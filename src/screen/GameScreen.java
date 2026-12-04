@@ -105,6 +105,10 @@ public class GameScreen extends Screen {
 	private static final int SEPARATION_LINE_HEIGHT = 40;
 	/** Lives at or below this value start the glitch. */
 	private static final int LOW_HEALTH_LIVES = 1;
+	/** Screen shake power (px) when the player is hit. */
+	private static final int HIT_SHAKE_POWER = 12;
+	/** Screen shake time (ms) when the player is hit. */
+	private static final int HIT_SHAKE_DURATION = 450;
 	/** Low-life effect duration (ms). */
 	private static final int LOW_HEALTH_EFFECT_DURATION = 5000;
 	/** Coins awarded when a regular enemy's drop chance succeeds. */
@@ -1040,7 +1044,8 @@ public class GameScreen extends Screen {
 		// (y 43-59, Team CS), so the two never collide.
 		drawManager.drawBossHealthBar(this, this.midBoss, 64);
 		// Low-health glitch (covers game + HUD). AUTHORED BY: VFX TEAM (Effection)
-		this.glitch.setEnabled(this.lowHealthActive && !this.levelFinished);
+		this.glitch.setIntensity(glitchIntensity());
+		this.glitch.setEnabled(this.glitch.getIntensity() > 0f && !this.levelFinished);
 		drawManager.drawGlitch(this, this.glitch);
 
 		if (this.paused) {
@@ -1141,6 +1146,21 @@ public class GameScreen extends Screen {
 	 * Manages collisions between bullets and ships.
 	 */
     /**
+     * Glitch strength from the lives left: 0 with full lives, 1 on the last
+     * life. Example with 3 max lives: 3 -> 0, 2 -> 0.5, 1 -> 1.
+     * AUTHORED BY: VFX TEAM (Effection)
+     *
+     * @return Glitch intensity, from 0 to 1.
+     */
+    private float glitchIntensity() {
+        if (this.lives <= 1)
+            return this.lives == 1 ? 1f : 0f;
+        int maxLives = Core.getMaxLives();
+        float intensity = (maxLives - this.lives) / (maxLives - 1f);
+        return Math.max(0f, Math.min(1f, intensity));
+    }
+
+    /**
      * Manages collisions between bullets and ships.
      */
     /** Applies damage to the selected player in co-op mode. */
@@ -1161,6 +1181,7 @@ public class GameScreen extends Screen {
                     + " lives remaining.");
         }
         this.tookDamage = true;
+        this.screenShake.trigger(HIT_SHAKE_POWER, HIT_SHAKE_DURATION);
         GameEvents.emit(GameEvents.Type.PLAYER_HIT,
                 playerTwo ? this.lives2 : this.lives);
     }
