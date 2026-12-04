@@ -222,6 +222,9 @@ public class GameScreen extends Screen {
 	private int score;
 	/** Player lives left. */
 	private int lives;
+
+	/** Player 2 lives in co-op mode. */
+	private int lives2;
 	/** Total bullets shot by the player. */
 	private int bulletsShot;
 	/** Total ships destroyed by the player. */
@@ -296,6 +299,9 @@ public class GameScreen extends Screen {
 	/** Lives the level started with (bonus life included), restored by
 	 * "Restart". */
 	private final int initialLives;
+
+	/** Player 2 lives at the start of the level, restored by Restart. */
+	private final int initialLives2;
 	/** Bullets-shot count the level started with, restored by "Restart". */
 	private final int initialBulletsShot;
 	/** Ships-destroyed count the level started with, restored by
@@ -332,9 +338,15 @@ public class GameScreen extends Screen {
 		this.bonusLife = bonusLife;
 		this.level = gameState.getLevel();
 		this.score = gameState.getScore();
-		this.lives = gameState.getLivesRemaining();
-		if (this.bonusLife)
-			this.lives++;
+            this.lives = gameState.getLivesRemaining();
+            this.lives2 = Core.isCoopMode() ? gameState.getLivesRemaining2() : 0;
+
+            if (this.bonusLife) {
+                if (this.lives < Core.getMaxLives())
+                    this.lives++;
+                if (Core.isCoopMode() && this.lives2 < Core.getMaxLives())
+                    this.lives2++;
+            }
 		this.bulletsShot = gameState.getBulletsShot();
 		this.shipsDestroyed = gameState.getShipsDestroyed();
 		this.pendingDiamonds = gameState.getPendingDiamonds();
@@ -348,6 +360,7 @@ public class GameScreen extends Screen {
 		// come back to.
 		this.initialScore = this.score;
 		this.initialLives = this.lives;
+		this.initialLives2 = this.lives2;
 		this.initialBulletsShot = this.bulletsShot;
 		this.initialShipsDestroyed = this.shipsDestroyed;
 		this.initialPendingDiamonds = this.pendingDiamonds;
@@ -431,7 +444,7 @@ public class GameScreen extends Screen {
 		this.items.beginLevel(this.level, this.width, this.ship,
 				new ItemSystem.GameHooks() {
 					public int getLives() { return lives; }
-					public void addLife() { lives++; }
+					public void addLife() { lives++; if (ship2 != null) lives2++; }
 					public void addScore(final int points) { score += points; }
 				});
 
@@ -519,7 +532,7 @@ public class GameScreen extends Screen {
 
 		if (this.inputDelay.checkFinished() && !this.levelFinished) {
 
-			if (!this.ship.isDestroyed()) {
+			if (this.lives > 0 && !this.ship.isDestroyed()) {
 				// In co-op, arrows and Space are player 1; A, D and W are
 				// player 2 (see updateShip2Input).
 				boolean moveRight = inputManager.isKeyDown(KeyEvent.VK_RIGHT)
@@ -570,9 +583,10 @@ public class GameScreen extends Screen {
 				this.logger.info("The special ship has escaped");
 			}
 
-			this.ship.update();
-			if (this.ship2 != null)
-				this.ship2.update();
+			if (this.lives > 0)
+			    this.ship.update();
+			if (this.ship2 != null && this.lives2 > 0)
+			    this.ship2.update();
 			if (this.midBoss != null) {
 				if (!this.items.enemiesFrozen()) {
 					this.midBoss.update();
@@ -608,7 +622,7 @@ public class GameScreen extends Screen {
 		draw();
 
 		// Game over sequence, only when the player runs out of lives. AUTHORED BY: VFX TEAM (Effection)
-		if (this.lives == 0 && !this.levelFinished)
+		if (areAllPlayersOutOfLives() && !this.levelFinished)
 			startGameOverSequence();
 		if (this.gameOverActive) {
 			updateGameOverSequence();
@@ -617,7 +631,7 @@ public class GameScreen extends Screen {
 
 		boolean isCleared = this.midBoss != null
 				? this.midBoss.isDestroyed() : this.enemyShipFormation.isEmpty();
-		if ((isCleared || this.lives == 0)
+		if ((isCleared || areAllPlayersOutOfLives())
 				&& !this.levelFinished) {
 			this.levelFinished = true;
 			this.screenFinishedCooldown.reset();
@@ -625,7 +639,7 @@ public class GameScreen extends Screen {
 			// Level cleared alive: level N is worth N diamonds, kept pending
 			// until cashed out (see engine.DiamondManager), and coins still
 			// falling are collected so the last kills' drops aren't lost.
-			if (isCleared && this.lives > 0) {
+			if (isCleared && !areAllPlayersOutOfLives()) {
 				this.levelsCompletedRun++; // Sharpshooter tiers (Mantis)
 				SoundManager.getInstance().stopBgm();
 				SoundManager.getInstance().playSfx(Sound.VICTORY);
@@ -664,7 +678,7 @@ public class GameScreen extends Screen {
 	 * player 1's, so the existing collision code handles them.
 	 */
 	private void updateShip2Input() {
-		if (this.ship2 == null || this.ship2.isDestroyed())
+		if (this.ship2 == null || this.lives2 <= 0 || this.ship2.isDestroyed())
 			return;
 		boolean moveRight = inputManager.isKeyDown(KeyEvent.VK_D);
 		boolean moveLeft = inputManager.isKeyDown(KeyEvent.VK_A);
@@ -873,6 +887,7 @@ public class GameScreen extends Screen {
 				// does takes us straight to the existing score screen,
 				// which already offers "back to menu" / "play again".
 				this.lives = 0;
+				this.lives2 = 0;
 				this.paused = false;
 				break;
 			default:
@@ -910,6 +925,7 @@ public class GameScreen extends Screen {
 	private void restartLevel() {
 		this.score = this.initialScore;
 		this.lives = this.initialLives;
+		this.lives2 = this.initialLives2;
 		this.bulletsShot = this.initialBulletsShot;
 		this.shipsDestroyed = this.initialShipsDestroyed;
 		this.pendingDiamonds = this.initialPendingDiamonds;
@@ -946,10 +962,10 @@ public class GameScreen extends Screen {
 				this.ghostTrail.draw(drawManager, this.ship,
 						this.skin.colorAt(System.currentTimeMillis()),
 						engine.GhostTrail.isBoosting(this.items));
-			if (!warping)
+                    if (!warping && this.lives > 0)
 				drawManager.drawEntity(this.ship, this.ship.getPositionX(),
 						this.ship.getPositionY());
-			if (!warping && this.ship2 != null)
+                    if (!warping && this.ship2 != null && this.lives2 > 0)
 				drawManager.drawEntity(this.ship2, this.ship2.getPositionX(),
 						this.ship2.getPositionY());
 			drawManager.drawWarpIn(this.warpIn, this.ship,
@@ -1007,6 +1023,8 @@ public class GameScreen extends Screen {
 		// Interface.
 		drawManager.drawScore(this, this.score);
 		drawManager.drawLives(this, this.lives);
+		if (this.ship2 != null)
+			drawManager.drawLivesPlayerTwo(this, this.lives2);
 		drawManager.drawLevel(this, this.level);
 		// Explicit Y (36, not the 25 default): the level indicator now
 		// sits centred at y=14, and the coin icon is tall enough that at
@@ -1125,21 +1143,47 @@ public class GameScreen extends Screen {
     /**
      * Manages collisions between bullets and ships.
      */
+    /** Applies damage to the selected player in co-op mode. */
+    private void handlePlayerHit(final Ship playerShip, final boolean playerTwo) {
+        if (playerShip.isDestroyed() || this.items.tryBlockHit())
+            return;
+
+        playerShip.destroy();
+        if (playerTwo) {
+            this.lives2--;
+            PlayerSounds.playHit(this.lives2);
+            this.logger.info("Hit on player 2 ship, " + this.lives2
+                    + " lives remaining.");
+        } else {
+            this.lives--;
+            PlayerSounds.playHit(this.lives);
+            this.logger.info("Hit on player 1 ship, " + this.lives
+                    + " lives remaining.");
+        }
+        this.tookDamage = true;
+        GameEvents.emit(GameEvents.Type.PLAYER_HIT,
+                playerTwo ? this.lives2 : this.lives);
+    }
+
+    /** Checks whether every active player has lost all lives. */
+    private boolean areAllPlayersOutOfLives() {
+        return this.ship2 == null
+                ? this.lives <= 0
+                : this.lives <= 0 && this.lives2 <= 0;
+    }
+
     private void manageCollisions() {
         Set<Bullet> recyclable = new HashSet<Bullet>();
         for (Bullet bullet : this.bullets) {
             if (bullet.getSpeed() > 0) {
-                if (checkCollision(bullet, this.ship) && !this.levelFinished) {
-                    recyclable.add(bullet);
-                    if (!this.ship.isDestroyed()
-                            && !this.items.tryBlockHit()) { // Shield item (Team CS)
-                        this.ship.destroy();
-                        this.lives--;
-                        PlayerSounds.playHit(this.lives); // <-- Ajout du son
-                        this.tookDamage = true; // Survivor tiers (Mantis)
-                        GameEvents.emit(GameEvents.Type.PLAYER_HIT, this.lives); // AUTHORED BY: VFX TEAM (Effection)
-                        this.logger.info("Hit on player ship, " + this.lives
-                                + " lives remaining.");
+                if (!this.levelFinished) {
+                    if (this.lives > 0 && checkCollision(bullet, this.ship)) {
+                        recyclable.add(bullet);
+                        handlePlayerHit(this.ship, false);
+                    } else if (this.ship2 != null && this.lives2 > 0
+                            && checkCollision(bullet, this.ship2)) {
+                        recyclable.add(bullet);
+                        handlePlayerHit(this.ship2, true);
                     }
                 }
             } else {
@@ -1480,6 +1524,7 @@ public class GameScreen extends Screen {
 	public final GameState getGameState() {
 		return new GameState(this.level, this.score, this.lives,
 				this.bulletsShot, this.shipsDestroyed, this.pendingDiamonds,
-				this.levelsCompletedRun, this.coinsCollected);
+				this.levelsCompletedRun, this.coinsCollected,
+                        this.lives2);
 	}
 }

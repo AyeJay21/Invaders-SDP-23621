@@ -883,6 +883,26 @@ public final class DrawManager {
 					+ LIVES_ICON_SPACING * i, 10);
 	}
 
+	/** Draws player 2 lives on the right side of the HUD. */
+	public void drawLivesPlayerTwo(final Screen screen, final int lives) {
+		final String label = "P2 LIVES";
+		backBufferGraphics.setFont(fontRegular);
+		backBufferGraphics.setColor(Color.CYAN);
+		int labelWidth = fontRegularMetrics.stringWidth(label);
+		int totalWidth = labelWidth + 10 + LIVES_ICON_SPACING * lives;
+		int labelX = screen.getWidth() - 20 - totalWidth;
+		backBufferGraphics.drawString(label, labelX, 25);
+
+		Ship dummyShip = new Ship(0, 0, Core.getSelectedShipType());
+		dummyShip.setSkinColor(Color.CYAN);
+		shop.ShapeSkin shape = PurchaseManager.getInstance()
+				.getSelectedShape(dummyShip.getType());
+		dummyShip.setShapeSprite(shape == null ? null : shape.getSprite());
+		for (int i = 0; i < lives; i++)
+			drawEntity(dummyShip, labelX + labelWidth + 10
+					+ LIVES_ICON_SPACING * i, 10);
+	}
+
 	/** Baseline Y of the top-centre level indicator, kept off y=25 so it
 	 * doesn't collide with the Currency team's coin balance, which is
 	 * also centred there. */
