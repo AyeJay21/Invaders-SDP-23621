@@ -16,6 +16,8 @@ public enum MenuItem {
 
 	/** Starts the game. */
 	PLAY("Play", 2, true),
+	/** Starts a two-player game on one device. */
+	COOP("Co-op", 9, true),
 	/** Customize screen (ship selection). */
 	SHIP_SELECT("Customize", 7, true),
 	/** Shop screen. */

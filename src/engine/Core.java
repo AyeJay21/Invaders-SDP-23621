@@ -81,6 +81,8 @@ public final class Core {
 	private static Frame frame;
 	/** Screen currently shown. */
 	private static Screen currentScreen;
+	/** Whether the current run is a two-player co-op game on one device. */
+	private static boolean coopMode = false;
 	/** Difficulty settings list. */
 	private static List<GameSettings> gameSettings;
 	/** Application logger. */
@@ -167,8 +169,12 @@ public final class Core {
 				LOGGER.info("Closing title screen.");
 				break;
 			case 2:
-				// Practice first; ESC returns to the menu without starting a run.
-				if (startLevel == 1) {
+			case 9:
+				// 2 is a solo run, 9 is co-op on one device (same run for now).
+				coopMode = (returnCode == 9);
+				// Practice first (solo only); ESC returns to the menu without
+				// starting a run.
+				if (startLevel == 1 && !coopMode) {
 					currentScreen = new TutorialScreen(width, height, FPS);
 					returnCode = frame.setScreen(currentScreen);
 					if (returnCode != 2) {
@@ -481,6 +487,15 @@ public final class Core {
 		final int index = Math.max(0, Math.min(NUM_LEVELS - 1, level - 1));
 		return DifficultyManager.getInstance().getDifficulty()
 				.apply(gameSettings.get(index));
+	}
+
+	/**
+	 * Whether the current run is a two-player co-op game on one device.
+	 *
+	 * @return True in co-op mode, false in a solo run.
+	 */
+	public static boolean isCoopMode() {
+		return coopMode;
 	}
 
 	/**
