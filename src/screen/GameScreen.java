@@ -34,6 +34,7 @@ import engine.PointsEffect;
 import engine.soundEngine.PlayerSounds;
 import engine.soundEngine.ItemSounds;
 import engine.soundEngine.MenuSounds;
+import engine.InputManager;
 import entity.Bullet;
 import entity.BulletPool;
 import entity.Coin;
@@ -49,6 +50,7 @@ import entity.Ship;
 import item.ItemSystem;
 import item.ItemAPI.EventType;
 import item.ItemAPI.ItemEvent;
+
 
 /**
  * Implements the game screen, where the action happens.
@@ -537,19 +539,17 @@ public class GameScreen extends Screen {
 		if (this.inputDelay.checkFinished() && !this.levelFinished) {
 
 			if (this.lives > 0 && !this.ship.isDestroyed()) {
-				// In co-op, arrows and Space are player 1; A, D and W are
-				// player 2 (see updateShip2Input).
-				boolean moveRight = inputManager.isKeyDown(KeyEvent.VK_RIGHT)
-						|| (this.ship2 == null
-								&& inputManager.isKeyDown(KeyEvent.VK_D));
-				boolean moveLeft = inputManager.isKeyDown(KeyEvent.VK_LEFT)
-						|| (this.ship2 == null
-								&& inputManager.isKeyDown(KeyEvent.VK_A));
+				// Rebindable actions; in co-op A and D stay with player 2
+				// (see updateShip2Input).
+				boolean moveRight = isPlayerOneMovement(
+						InputManager.Action.MOVE_RIGHT);
+				boolean moveLeft = isPlayerOneMovement(
+						InputManager.Action.MOVE_LEFT);
 
-				boolean isRightBorder = this.ship.getPositionX()
-						+ this.ship.getWidth() + this.ship.getSpeed() > this.width - 1;
-				boolean isLeftBorder = this.ship.getPositionX()
-						- this.ship.getSpeed() < 1;
+                boolean isRightBorder = this.ship.getPositionX()
+                        + this.ship.getWidth() + this.ship.getSpeed() > this.width - 1;
+                boolean isLeftBorder = this.ship.getPositionX()
+                        - this.ship.getSpeed() < 1;
 
 				if (moveRight && !isRightBorder) {
 					this.ship.moveRight();
@@ -557,7 +557,7 @@ public class GameScreen extends Screen {
 				if (moveLeft && !isLeftBorder) {
 					this.ship.moveLeft();
 				}
-				if (inputManager.isKeyDown(KeyEvent.VK_SPACE)) {
+				if (inputManager.isActionDown(InputManager.Action.SHOOT)) {
 					// Count bullets, not trigger pulls: Two Way fires two at
 					// once, and accuracy is kills per bullet.
 					int bulletsBefore = this.bullets.size();
@@ -681,6 +681,26 @@ public class GameScreen extends Screen {
 	 * fires. Does nothing in a solo run. Its bullets join the same set as
 	 * player 1's, so the existing collision code handles them.
 	 */
+	/**
+	 * Checks whether player 1 is pressing the given movement action. In co-op
+	 * the default A and D bindings belong to player 2, so player 1 only
+	 * reacts to them when they were rebound or an arrow key is held.
+	 *
+	 * @param action Movement action to check.
+	 * @return true if player 1 should move.
+	 */
+	private boolean isPlayerOneMovement(final InputManager.Action action) {
+		if (!inputManager.isActionDown(action))
+			return false;
+		if (this.ship2 == null)
+			return true;
+		int bound = inputManager.getKeyBinding(action);
+		if (bound != KeyEvent.VK_A && bound != KeyEvent.VK_D)
+			return true;
+		return inputManager.isKeyDown(KeyEvent.VK_LEFT)
+				|| inputManager.isKeyDown(KeyEvent.VK_RIGHT);
+	}
+
 	private void updateShip2Input() {
 		if (this.ship2 == null || this.lives2 <= 0 || this.ship2.isDestroyed())
 			return;
